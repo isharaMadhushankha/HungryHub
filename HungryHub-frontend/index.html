@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HungryHub — Food Delivery</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="navbar">
+      <div class="nav-container">
+        <a href="index.html" class="logo">Hungry<span>Hub</span></a>
+        <nav id="user-nav"></nav>
+      </div>
+    </header>
+
+    <!-- Gold Pro Banner -->
+    <div id="gold-banner" style="display:none; background: linear-gradient(90deg, #FFD700, #FFA500); color:var(--dark); text-align:center; padding:0.8rem; font-weight:800; font-size:0.95rem; box-shadow:var(--shadow-sm);">
+        👑 JOIN HUNGRYHUB GOLD — $0 Delivery Fees & Exclusive Perks! <button class="btn btn-sm" onclick="joinGold()" style="background:var(--dark); color:white; border:none; margin-left:10px; border-radius:20px;">Join Now</button>
+    </div>
+    
+    <div id="referral-banner" style="display:none; background:var(--primary); color:white; text-align:center; padding:0.5rem; font-size:0.85rem; font-weight:600;">
+        🎁 GIVE $5, GET $5 — Your code: <span id="ref-code" style="text-decoration:underline; cursor:pointer;" onclick="copyCode()">HH-PROMO</span>
+    </div>
+
+    <div class="container">
+      <div class="hero">
+        <div class="hero-content">
+            <h1>Delicious food,<br>delivered fast.</h1>
+            <p>Experience the best flavors from your local favorites, right at your doorstep.</p>
+            <div class="search-bar">
+              <input
+                type="text"
+                id="search-input"
+                placeholder="Search for restaurants or dishes..."
+              />
+              <button onclick="searchRestaurants()">Search</button>
+            </div>
+        </div>
+        
+        <div class="hero-visual">
+            <img src="3d_food_bowl.png" alt="Featured Dish" class="floating-3d-plate">
+        </div>
+
+        <!-- Decorative Circle -->
+        <div style="position: absolute; top: -50px; right: -50px; width: 300px; height: 300px; background: rgba(255,255,255,0.1); border-radius: 50%;"></div>
+      </div>
+
+      <!-- Quick Favorites (Order Again) -->
+      <div id="order-again-section" style="display:none; margin: 3rem 0;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom: 1.5rem;">
+              <div>
+                  <h2 style="font-size: 1.6rem; margin-bottom: 0.3rem;">Order it again</h2>
+                  <p style="color: var(--gray); font-size: 0.95rem;">Quickly reorder your recent favorites</p>
+              </div>
+          </div>
+          <div class="fav-grid" id="favorites-grid" style="display:grid; grid-template-columns: repeat(3, 1fr); gap:1.5rem;">
+              <!-- JS injected -->
+          </div>
+      </div>
+
+      <div class="section-header" style="margin: 3rem 0 1.5rem;">
+        <h2 style="font-size: 1.6rem;">Explore Restaurants</h2>
+      </div>
+
+      <div class="cuisine-filters" id="cuisine-filters">
+        <span class="chip active" onclick="filterCuisine(this, '')">All</span>
+        <span class="chip" onclick="filterCuisine(this, 'Italian')">Italian</span>
+        <span class="chip" onclick="filterCuisine(this, 'Chinese')">Chinese</span>
+        <span class="chip" onclick="filterCuisine(this, 'Indian')">Indian</span>
+        <span class="chip" onclick="filterCuisine(this, 'American')">American</span>
+        <span class="chip" onclick="filterCuisine(this, 'Japanese')">Japanese</span>
+        <span class="chip" onclick="filterCuisine(this, 'Mexican')">Mexican</span>
+        <span class="chip" onclick="filterCuisine(this, 'Dessert')">Dessert</span>
+        <span class="chip" onclick="filterCuisine(this, 'Healthy')">Healthy</span>
+      </div>
+
+      <div class="card-grid" id="restaurant-grid">
+        <!-- Skeleton Cards -->
+        <div class="card skeleton-container">
+            <div class="skeleton skeleton-img"></div>
+            <div class="card-body">
+                <div class="skeleton skeleton-title"></div>
+                <div class="skeleton skeleton-text"></div>
+                <div class="skeleton skeleton-text" style="width: 40%"></div>
+            </div>
+        </div>
+        <div class="card skeleton-container">
+            <div class="skeleton skeleton-img"></div>
+            <div class="card-body">
+                <div class="skeleton skeleton-title"></div>
+                <div class="skeleton skeleton-text"></div>
+                <div class="skeleton skeleton-text" style="width: 40%"></div>
+            </div>
+        </div>
+        <div class="card skeleton-container">
+            <div class="skeleton skeleton-img"></div>
+            <div class="card-body">
+                <div class="skeleton skeleton-title"></div>
+                <div class="skeleton skeleton-text"></div>
+                <div class="skeleton skeleton-text" style="width: 40%"></div>
+            </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/cart.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        loadRestaurants();
+        loadOrderAgain();
+        updateNavbar();
+      });
+
+      async function loadOrderAgain() {
+          const user = Auth.getUser();
+          if (!user) return;
+
+          try {
+              const orders = await Api.getOrders(user.id);
+              if (!orders || orders.length === 0) return;
+
+              const itemFrequency = {};
+              const itemDetails = {};
+
+              orders.forEach(order => {
+                  if (order.items) {
+                      order.items.forEach(item => {
+                          const key = item.name;
+                          itemFrequency[key] = (itemFrequency[key] || 0) + 1;
+                          itemDetails[key] = { ...item, restaurantId: order.restaurantId };
+                      });
+                  }
+              });
+
+              const topItems = Object.keys(itemFrequency)
+                  .sort((a, b) => itemFrequency[b] - itemFrequency[a])
+                  .slice(0, 4); // Show top 4
+
+              if (topItems.length > 0) {
+                  document.getElementById("order-again-section").style.display = "block";
+                  document.getElementById("favorites-grid").innerHTML = topItems.map(name => {
+                      const item = itemDetails[name];
+                      return `
+                  <div class="card fav-card">
+                              <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 0.8rem;">
+                                  <div style="width:48px; height:48px; background:var(--primary-light); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.4rem;">🥘</div>
+                                  <span style="font-size:0.75rem; color:var(--gray); font-weight:600; background:var(--light); padding:2px 8px; border-radius:8px;">Ordered Recently</span>
+                              </div>
+                              <div style="flex-grow:1;">
+                                  <div style="font-weight:700; font-size:1.1rem; margin-bottom:0.2rem; color:var(--dark);">${item.name}</div>
+                                  <div style="font-size:0.9rem; color:var(--primary); margin-bottom:1.2rem; font-weight:700;">$${item.price.toFixed(2)}</div>
+                              </div>
+                              <button class="btn btn-primary btn-sm" onclick="quickAdd('${item.menuItemId}', '${item.name}', ${item.price}, '${item.restaurantId}')" style="width:100%; border-radius:10px; padding: 0.6rem;">
+                                  Quick Reorder
+                              </button>
+                          </div>
+                      `;
+                  }).join('');
+              }
+          } catch (err) {
+              console.error("Order Again error:", err);
+          }
+      }
+
+      function quickAdd(id, name, price, rId) {
+          Cart.add({
+              menuItemId: id,
+              name: name,
+              price: price,
+              restaurantId: rId,
+              restaurantName: "Quick Reorder"
+          });
+          showToast(`Added ${name} to cart!`);
+          setTimeout(() => window.location.href = 'checkout.html', 800);
+      }
+
+      function showToast(message) {
+          const container = document.getElementById("toast-container");
+          const toast = document.createElement("div");
+          toast.className = "toast toast-success";
+          toast.textContent = message;
+          container.appendChild(toast);
+          setTimeout(() => toast.remove(), 3000);
+      }
+
+      function joinGold() {
+          Auth.toggleGold();
+          showToast("Welcome to HungryHub GOLD! $0 Delivery applied.");
+          location.reload();
+      }
+
+      function copyCode() {
+          const code = document.getElementById("ref-code").innerText;
+          navigator.clipboard.writeText(code);
+          showToast("Referral code copied!");
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+          if (Auth.getUser() && !Auth.isGold()) {
+              document.getElementById("gold-banner").style.display = "block";
+              document.getElementById("referral-banner").style.display = "block";
+          }
+      });
+
+      async function loadRestaurants() {
+        try {
+          const restaurants = await Api.getRestaurants();
+          renderRestaurants(restaurants);
+        } catch (err) {
+          document.getElementById("restaurant-grid").innerHTML =
+            '<p class="loading">Failed to load restaurants. Is the server running?</p>';
+        }
+      }
+
+      function renderRestaurants(restaurants) {
+        const grid = document.getElementById("restaurant-grid");
+
+        if (!restaurants || restaurants.length === 0) {
+          grid.innerHTML = '<p class="loading">No restaurants found.</p>';
+          return;
+        }
+
+        grid.innerHTML = restaurants
+          .map(
+            (r) => `
+                <div class="card" onclick="window.location.href='menu.html?id=${r.id}'">
+                    <img src="${r.imageUrl || "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400"}"
+                         alt="${r.name}"
+                         onerror="this.src='https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400'">
+                    <div class="card-body">
+                        <h3>${r.name}</h3>
+                        <p class="description">${r.description || ""}</p>
+                        <div class="meta">
+                            <span class="rating">${r.rating || "0.0"}</span>
+                            <span class="badge badge-cuisine">${r.cuisine || "Various"}</span>
+                            <span class="badge ${r.isOpen ? "badge-open" : "badge-closed"}">
+                                ${r.isOpen ? "Open" : "Closed"}
+                            </span>
+                        </div>
+                        <div class="delivery-info">
+                            <span>🚚 $${(r.deliveryFee || 0).toFixed(2)}</span>
+                            <span>⏱ ${r.estimatedDeliveryMinutes || 30} min</span>
+                        </div>
+                    </div>
+                </div>
+            `,
+          )
+          .join("");
+      }
+
+      async function searchRestaurants() {
+        const keyword = document.getElementById("search-input").value.trim();
+        if (!keyword) {
+          loadRestaurants();
+          return;
+        }
+        try {
+          const results = await Api.searchRestaurants(keyword);
+          renderRestaurants(results);
+        } catch (err) {
+          showToast("Search failed", "error");
+        }
+      }
+
+      // Search on Enter key
+      document
+        .getElementById("search-input")
+        .addEventListener("keypress", (e) => {
+          if (e.key === "Enter") searchRestaurants();
+        });
+
+      async function filterCuisine(chip, cuisine) {
+        // Update active chip
+        document
+          .querySelectorAll(".chip")
+          .forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+
+        try {
+          if (!cuisine) {
+            loadRestaurants();
+          } else {
+            const results = await Api.getRestaurantsByCuisine(cuisine);
+            renderRestaurants(results);
+          }
+        } catch (err) {
+          showToast("Filter failed", "error");
+        }
+      }
+
+      function showToast(message, type = "success") {
+        const container = document.getElementById("toast-container");
+        const toast = document.createElement("div");
+        toast.className = `toast toast-${type}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+      }
+    </script>
+  </body>
+</html>

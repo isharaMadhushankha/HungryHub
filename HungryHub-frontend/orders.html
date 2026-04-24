@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Orders — HungryHub</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        #tracking-map { height: 400px; width: 100%; border-radius: var(--radius-sm); border: 2px solid var(--light); }
+        .rider-icon { filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2)); }
+        .notification-badge {
+            background: var(--primary);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
+  </head>
+  <body>
+    <header class="navbar">
+      <div class="nav-container">
+        <a href="index.html" class="logo">Hungry<span>Hub</span></a>
+        <nav id="user-nav"></nav>
+      </div>
+    </header>
+
+    <div class="container">
+      <h1 class="page-title">My Orders</h1>
+
+      <div id="orders-container">
+        <div class="loading">
+          <div class="spinner"></div>
+          <p>Loading your orders...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tracking Modal -->
+    <div id="tracking-modal" class="modal">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3>Live Order Tracking</h3>
+                <span class="close" onclick="closeTracking()">&times;</span>
+            </div>
+            <div class="modal-body" style="padding: 0;">
+                <div id="tracking-map"></div>
+                <div style="padding: 1.5rem; background: var(--white);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+                        <span id="tracking-status-text" class="notification-badge">Preparing your food...</span>
+                        <span id="tracking-timer" style="font-weight:700; color:var(--dark);">Estimated: 12 mins</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:1rem;">
+                        <div style="width:50px; height:50px; background:var(--primary-light); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.5rem;">🛵</div>
+                        <div>
+                            <div style="font-weight:700;">Alex (Your Rider)</div>
+                            <div style="font-size:0.85rem; color:var(--gray);">★ 4.9 Rating • Honda Dio</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Review Modal -->
+    <div id="review-modal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3>Rate your Order</h3>
+                <span class="close" onclick="closeReview()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div style="text-align:center; font-size:2rem; margin-bottom:1rem;">
+                    <span class="star" onclick="setRating(1)">⭐</span>
+                    <span class="star" onclick="setRating(2)">⭐</span>
+                    <span class="star" onclick="setRating(3)">⭐</span>
+                    <span class="star" onclick="setRating(4)">⭐</span>
+                    <span class="star" onclick="setRating(5)">⭐</span>
+                </div>
+                <textarea id="review-text" class="delivery-input" placeholder="How was your food? Share details!" style="height:100px; resize:none;"></textarea>
+                
+                <div style="margin-top:1rem;">
+                    <label style="display:block; font-weight:700; margin-bottom:0.5rem;">Add Photos</label>
+                    <input type="file" id="review-photo" accept="image/*" class="delivery-input" style="padding: 0.5rem;">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" style="width:100%;" onclick="submitReview()">Submit Review</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/cart.js"></script>
+    <script>
+      const STATUS_STEPS = [
+        "PLACED",
+        "PREPARING",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED",
+      ];
+
+      document.addEventListener("DOMContentLoaded", () => {
+        if (!Auth.requireLogin()) return;
+        loadOrders();
+      });
+
+      async function loadOrders() {
+        const user = Auth.getUser();
+        try {
+          const orders = await Api.getOrders(user.id);
+          renderOrders(orders);
+        } catch (err) {
+          document.getElementById("orders-container").innerHTML =
+            '<p class="loading">Failed to load orders.</p>';
+        }
+      }
+
+              function renderOrders(orders) {
+            const container = document.getElementById("orders-container");
+
+            if (!orders || orders.length === 0) {
+                container.innerHTML = `
+                    <div class="orders-empty">
+                        <div class="empty-icon">📦</div>
+                        <h2>No orders yet</h2>
+                        <p>Explore restaurants and place your first order!</p>
+                        <br>
+                        <a href="index.html" class="btn btn-primary">Browse Restaurants</a>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = orders.map(order => {
+                const date = order.createdAt ? new Date(order.createdAt).toLocaleString() : 'N/A';
+
+                // Items
+                let itemsHtml = '';
+                if (order.items && order.items.length > 0) {
+                    itemsHtml = order.items.map(item => `
+                        <div class="order-line">
+                            <span class="item-name">${item.name}</span>
+                            <span class="item-qty">x${item.quantity} — $${(item.price * item.quantity).toFixed(2)}</span>
+                        </div>
+                    `).join('');
+                }
+
+                // Progress
+                let progressHtml = '';
+                if (order.status !== "CANCELLED") {
+                    const currentIndex = STATUS_STEPS.indexOf(order.status);
+                    progressHtml = `
+                        <div class="progress-tracker">
+                            ${STATUS_STEPS.map((step, i) => {
+                                let cls = '';
+                                if (i < currentIndex) cls = 'done';
+                                else if (i === currentIndex) cls = 'active';
+                                return `
+                                    <div class="progress-step ${cls}">
+                                        <div class="dot">${i < currentIndex ? '✓' : (i + 1)}</div>
+                                        <div class="label">${step.replace(/_/g, ' ')}</div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `;
+                }
+
+                // Payment info
+                const paymentMethod = order.paymentMethod || 'CASH';
+                const paymentStatus = order.paymentStatus || 'PENDING';
+                const paymentIcon = paymentMethod === 'CARD' ? '💳' :
+                                    paymentMethod === 'ONLINE' ? '📱' : '💵';
+                const paymentLabel = paymentMethod === 'CARD'
+                    ? `Card ****${order.cardLastFour || '****'}`
+                    : paymentMethod === 'ONLINE' ? 'Online' : 'Cash';
+
+                let paymentHtml = `
+                    <div class="payment-info">
+                        <span class="payment-method-badge">${paymentIcon} ${paymentLabel}</span>
+                        <span class="payment-badge payment-${paymentStatus}">
+                            ${paymentStatus === 'PAID' ? '✓ Paid' :
+                              paymentStatus === 'PENDING' ? '⏳ Pending' :
+                              paymentStatus === 'REFUNDED' ? '↩ Refunded' :
+                              paymentStatus === 'FAILED' ? '✕ Failed' : paymentStatus}
+                        </span>
+                        ${order.transactionId ? `<span style="font-size:0.8rem; color:var(--gray); font-family:monospace;">${order.transactionId}</span>` : ''}
+                    </div>
+                `;
+
+                // Actions
+                let actionBtns = '';
+                if (order.status === "PLACED") {
+                    actionBtns = `<button class="btn btn-danger btn-sm" onclick="cancelOrder('${order.id}')">Cancel Order</button>`;
+                }
+                if (order.status === "DELIVERED") {
+                    actionBtns = `
+                        <button class="btn btn-outline btn-sm" onclick="openReview('${order.id}')">Rate & Review</button>
+                        <a href="menu.html?id=${order.restaurantId}" class="btn btn-primary btn-sm">Reorder</a>
+                    `;
+                }
+
+                return `
+                    <div class="order-card">
+                        <div class="order-header">
+                            <div>
+                                <span class="order-id">Order #${order.id.slice(-8).toUpperCase()}</span>
+                                <span class="order-restaurant"> — ${order.restaurantName || 'Restaurant'}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                ${order.status !== 'DELIVERED' && order.status !== 'CANCELLED' ? `<button class="btn btn-primary btn-sm" onclick="trackOrder('${order.id}')">Track Live 🛵</button>` : ''}
+                                <span class="status-badge status-${order.status}">
+                                    ${order.status.replace(/_/g, ' ')}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="order-date">📅 ${date}</div>
+                        ${paymentHtml}
+                        <div class="order-items-list">${itemsHtml}</div>
+                        ${progressHtml}
+                        <div class="order-footer">
+                            <span class="order-total">Total: $${(order.totalPrice || 0).toFixed(2)}</span>
+                            <div>${actionBtns}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+
+      async function cancelOrder(orderId) {
+        if (!confirm("Are you sure you want to cancel this order?")) return;
+
+        try {
+          await Api.cancelOrder(orderId);
+          showToast("Order cancelled successfully");
+          loadOrders();
+        } catch (err) {
+          showToast("Failed to cancel order", "error");
+        }
+      }
+
+      function showToast(message, type = "success") {
+          const container = document.getElementById("toast-container");
+          const toast = document.createElement("div");
+          toast.className = `toast toast-${type}`;
+          toast.textContent = message;
+          container.appendChild(toast);
+          setTimeout(() => toast.remove(), 4000); // 4s for notifications
+      }
+
+      // ── Review Logic ──
+      let currentReviewOrderId = null;
+      let currentRating = 0;
+
+      function openReview(orderId) {
+          currentReviewOrderId = orderId;
+          document.getElementById("review-modal").style.display = "block";
+      }
+
+      function closeReview() {
+          document.getElementById("review-modal").style.display = "none";
+      }
+
+      function setRating(n) {
+          currentRating = n;
+          const stars = document.querySelectorAll(".star");
+          stars.forEach((s, i) => {
+              s.style.opacity = (i < n) ? "1" : "0.3";
+              s.style.transform = (i < n) ? "scale(1.2)" : "scale(1)";
+          });
+      }
+
+      function submitReview() {
+          if (currentRating === 0) {
+              showToast("Please select a rating", "error"); return;
+          }
+          showToast("Thank you! Review submitted with photos.");
+          closeReview();
+      }
+
+      // ═══════════════════════════════════════════════
+      //  REAL-TIME TRACKING SIMULATION
+      // ═══════════════════════════════════════════════
+      let trackingMap;
+      let riderMarker;
+      let trackingInterval;
+
+      function trackOrder(orderId) {
+          document.getElementById("tracking-modal").style.display = "block";
+          
+          if (!trackingMap) {
+              initTrackingMap();
+          } else {
+              setTimeout(() => trackingMap.invalidateSize(), 300);
+          }
+          
+          startSimulation(orderId);
+      }
+
+      function closeTracking() {
+          document.getElementById("tracking-modal").style.display = "none";
+          if (trackingInterval) clearInterval(trackingInterval);
+      }
+
+      function initTrackingMap() {
+          const defaultCenter = [6.9271, 79.8612];
+          trackingMap = L.map('tracking-map').setView(defaultCenter, 14);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(trackingMap);
+      }
+
+      function startSimulation(orderId) {
+          const restPos = [6.9310, 79.8423]; // Fixed restaurant pos
+          const userPos = [6.9150, 79.8800]; // Fixed user pos
+          
+          // Clear previous rider
+          if (riderMarker) trackingMap.removeLayer(riderMarker);
+          
+          // Add marker
+          riderMarker = L.marker(restPos, {
+              icon: L.divIcon({
+                  className: 'rider-icon',
+                  html: '<div style="font-size:30px;">🛵</div>',
+                  iconSize: [30, 30]
+              })
+          }).addTo(trackingMap);
+
+          trackingMap.fitBounds([restPos, userPos], { padding: [50, 50] });
+
+          let progress = 0;
+          const statusText = document.getElementById("tracking-status-text");
+          const timerText = document.getElementById("tracking-timer");
+
+          if (trackingInterval) clearInterval(trackingInterval);
+          
+          trackingInterval = setInterval(() => {
+              progress += 1;
+              const nextLat = restPos[0] + (userPos[0] - restPos[0]) * (progress / 100);
+              const nextLng = restPos[1] + (userPos[1] - restPos[1]) * (progress / 100);
+              
+              riderMarker.setLatLng([nextLat, nextLng]);
+
+              // Update simulation labels & toasts
+              if (progress === 10) {
+                  statusText.textContent = "🍳 Restaurant is cooking...";
+                  showToast("HungryHub: Chef is preparing your meal!", "success");
+              }
+              if (progress === 40) {
+                  statusText.textContent = "🛵 Rider picked up food!";
+                  showToast("HungryHub: Your rider picked up the food!", "success");
+              }
+              if (progress === 85) {
+                  statusText.textContent = "📍 Rider is 2 mins away!";
+                  showToast("HungryHub: Rider is nearby! Get ready.", "success");
+                  timerText.textContent = "Arriving Soon";
+              }
+              if (progress >= 100) {
+                  statusText.textContent = "✅ Delivered!";
+                  showToast("HungryHub: Food delivered. Enjoy!", "success");
+                  clearInterval(trackingInterval);
+              } else {
+                  timerText.textContent = `${Math.ceil((100 - progress) / 5)} mins remaining`;
+              }
+          }, 300); // Fast simulation for demo
+      }
+
+    </script>
+  </body>
+</html>

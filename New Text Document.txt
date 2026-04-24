@@ -1,0 +1,3 @@
+F2kARz5bZhlXfPbn
+
+mongodb+srv://imsanka11_db_user:F2kARz5bZhlXfPbn@cluster2.jpljpoo.mongodb.net/?appName=Cluster2

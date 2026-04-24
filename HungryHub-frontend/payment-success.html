@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Successful — HungryHub</title>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .success-container {
+            max-width: 550px;
+            margin: 3rem auto;
+            text-align: center;
+            background: var(--white);
+            padding: 3rem 2rem;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+        }
+        .success-icon {
+            width: 90px;
+            height: 90px;
+            background: var(--success);
+            color: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            margin: 0 auto 1.5rem;
+            animation: popIn 0.5s ease;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            70% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        .success-container h1 { color: var(--success); margin-bottom: 0.5rem; }
+        .success-container p { color: var(--gray); margin-bottom: 0.5rem; }
+        .order-details {
+            background: var(--light);
+            border-radius: var(--radius-sm);
+            padding: 1.2rem;
+            margin: 1.5rem 0;
+            text-align: left;
+        }
+        .order-details .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.4rem 0;
+            font-size: 0.95rem;
+        }
+        .order-details .detail-row .label { color: var(--gray); }
+        .order-details .detail-row .value { font-weight: 600; }
+        .actions {
+            display: flex;
+            gap: 1rem;
+            margin-top: 2rem;
+            justify-content: center;
+        }
+
+        /* Print Media Styles */
+        @media print {
+            .navbar, .actions, .status-badge, .success-icon {
+                display: none !important;
+            }
+            .container {
+                box-shadow: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+            }
+            .order-details {
+                border: 1px solid #eee;
+                padding: 2rem;
+            }
+            title { display: none; }
+            body { background: white; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">Hungry<span>Hub</span></a>
+            <nav id="user-nav"></nav>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="success-container" id="success-content">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>Loading order details...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/cart.js"></script>
+    <script>
+
+        const params = new URLSearchParams(window.location.search);
+        const orderId = params.get("orderId");
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (!orderId) {
+                window.location.href = "index.html";
+                return;
+            }
+
+            try {
+                const order = await Api.getOrder(orderId);
+                renderSuccess(order);
+            } catch (err) {
+                document.getElementById("success-content").innerHTML =
+                    '<p>Order not found.</p><a href="index.html" class="btn btn-primary">Go Home</a>';
+            }
+        });
+
+        function renderSuccess(order) {
+            const date = order.createdAt ? new Date(order.createdAt).toLocaleString() : 'N/A';
+
+            const paymentIcon = order.paymentMethod === 'CARD' ? '💳' :
+                                order.paymentMethod === 'ONLINE' ? '📱' : '💵';
+
+            const paymentLabel = order.paymentMethod === 'CARD'
+                ? `Card ending ${order.cardLastFour || '****'}`
+                : order.paymentMethod === 'ONLINE' ? 'Online Payment'
+                : 'Cash on Delivery';
+
+            let itemsList = '';
+            if (order.items) {
+                itemsList = order.items.map(i =>
+                    `<div class="detail-row">
+                        <span class="label">${i.name} x${i.quantity}</span>
+                        <span class="value">$${(i.price * i.quantity).toFixed(2)}</span>
+                    </div>`
+                ).join('');
+            }
+
+            document.getElementById("success-content").innerHTML = `
+                <div class="success-icon">✓</div>
+                <h1>Order Confirmed!</h1>
+                <p>Your order has been placed successfully</p>
+                <p style="font-size:0.9rem;">Order #${order.id.slice(-8).toUpperCase()}</p>
+
+                <div class="order-details">
+                    <div class="detail-row">
+                        <span class="label">Restaurant</span>
+                        <span class="value">${order.restaurantName || 'N/A'}</span>
+                    </div>
+                    ${itemsList}
+                    <div class="detail-row" style="border-top:1px solid #dee2e6; padding-top:0.6rem; margin-top:0.4rem;">
+                        <span class="label"><strong>Total</strong></span>
+                        <span class="value" style="color:var(--primary); font-size:1.1rem;">
+
+                            $${(order.totalPrice || 0).toFixed(2)}
+                        </span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">Payment</span>
+                        <span class="value">${paymentIcon} ${paymentLabel}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">Status</span>
+                        <span class="value">
+                            <span class="status-badge status-${order.status}" style="font-size:0.75rem;">
+                                ${order.status}
+                            </span>
+                        </span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">Delivery To</span>
+                        <span class="value">${order.deliveryAddress || 'N/A'}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">Date</span>
+                        <span class="value">${date}</span>
+                    </div>
+                    ${order.transactionId ? `
+                    <div class="detail-row">
+                        <span class="label">Transaction ID</span>
+                        <span class="value" style="font-family:monospace; font-size:0.85rem;">
+                            ${order.transactionId}
+                        </span>
+                    </div>` : ''}
+                </div>
+
+                <div class="actions">
+                    <button class="btn btn-outline" onclick="window.print()">🖨️ Print Receipt</button>
+                    <a href="orders.html" class="btn btn-primary">Track Your Order</a>
+                    <a href="index.html" class="btn btn-secondary">Home</a>
+                </div>
+            `;
+
+            // Trigger Confetti Wow Factor
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#ff6b35', '#004e89', '#28a745']
+            });
+        }
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout — HungryHub</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+</head>
+<body>
+
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">Hungry<span>Hub</span></a>
+            <nav id="user-nav"></nav>
+        </div>
+    </header>
+
+    <div class="container">
+        <h1 class="page-title">Checkout</h1>
+
+        <div class="menu-layout">
+
+            <!-- Left: Order Summary + Payment -->
+            <div>
+                <!-- Order Summary -->
+                <div class="payment-summary" id="order-summary">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>Loading order...</p>
+                    </div>
+                </div>
+
+                <!-- Delivery Address -->
+                <div style="background:#fff; border-radius:12px; padding:1.5rem; box-shadow:var(--shadow); margin-bottom:1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom:1rem;">
+                        <h3 style="margin: 0;">Delivery Address</h3>
+                        <button class="btn btn-outline btn-sm" onclick="openMapModal()" style="display: flex; align-items: center; gap: 0.5rem; border-radius: 50px;">
+                            <span style="font-size: 1.1rem;">📍</span> Select on Map
+                        </button>
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="delivery-address" class="delivery-input"
+                               placeholder="Enter your delivery address" style="margin-top:0;">
+                    </div>
+                </div>
+
+                <!-- Payment Method Selection -->
+                <div style="background:#fff; border-radius:12px; padding:1.5rem; box-shadow:var(--shadow); margin-bottom:1.5rem; position:relative;">
+
+                    <h3 style="margin-bottom:1rem;">Payment Method</h3>
+
+                    <div class="payment-methods">
+                        <div class="payment-method-card selected" onclick="selectPaymentMethod('CASH')">
+                            <div class="method-icon">💵</div>
+                            <div class="method-name">Cash</div>
+                        </div>
+                        <div class="payment-method-card" onclick="selectPaymentMethod('CARD')">
+                            <div class="method-icon">💳</div>
+                            <div class="method-name">Card</div>
+                        </div>
+                        <div class="payment-method-card" onclick="selectPaymentMethod('ONLINE')">
+                            <div class="method-icon">📱</div>
+                            <div class="method-name">Online</div>
+                        </div>
+                    </div>
+
+                    <!-- Cash Info -->
+                    <div class="cash-info active" id="cash-section">
+                        <div class="cash-icon">💵</div>
+                        <p><strong>Cash on Delivery</strong></p>
+                        <p>Pay when your order arrives at your doorstep</p>
+                    </div>
+
+                    <!-- Card Form -->
+                    <div class="card-form" id="card-section">
+
+                        <!-- Card Preview -->
+                        <div class="card-preview">
+                            <div class="card-type-label" id="card-type-display">VISA</div>
+                            <div class="card-number-display" id="card-number-display">•••• •••• •••• ••••</div>
+                            <div class="card-bottom">
+                                <div>
+                                    <div class="label">Card Holder</div>
+                                    <div class="value" id="card-name-display">YOUR NAME</div>
+                                </div>
+                                <div>
+                                    <div class="label">Expires</div>
+                                    <div class="value" id="card-expiry-display">MM/YY</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Card Number</label>
+                            <input type="text" id="card-number" placeholder="1234 5678 9012 3456"
+                                   maxlength="19" oninput="formatCardNumber(this); updateCardPreview();">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Card Holder Name</label>
+                            <input type="text" id="card-name" placeholder="John Doe"
+                                   oninput="updateCardPreview()">
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Expiry Date</label>
+                                <input type="text" id="card-expiry" placeholder="MM/YY"
+                                       maxlength="5" oninput="formatExpiry(this); updateCardPreview();">
+                            </div>
+                            <div class="form-group">
+                                <label>CVV</label>
+                                <input type="password" id="card-cvv" placeholder="123" maxlength="4">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Online Payment Options -->
+                    <div class="online-options" id="online-section">
+                        <div class="online-provider selected" onclick="selectProvider(this, 'PayPal')">
+                            <div class="provider-icon">🅿️</div>
+                            <div class="provider-info">
+                                <div class="provider-name">PayPal</div>
+                                <div class="provider-desc">Pay securely with your PayPal account</div>
+                            </div>
+                        </div>
+                        <div class="online-provider" onclick="selectProvider(this, 'Google Pay')">
+                            <div class="provider-icon">🔵</div>
+                            <div class="provider-info">
+                                <div class="provider-name">Google Pay</div>
+                                <div class="provider-desc">Fast checkout with Google Pay</div>
+                            </div>
+                        </div>
+                        <div class="online-provider" onclick="selectProvider(this, 'Apple Pay')">
+                            <div class="provider-icon">🍎</div>
+                            <div class="provider-info">
+                                <div class="provider-name">Apple Pay</div>
+                                <div class="provider-desc">Pay with Face ID or Touch ID</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Processing Overlay -->
+                    <div class="processing-overlay" id="processing">
+                        <div class="spinner"></div>
+                        <p>Processing your payment...</p>
+                    </div>
+
+                </div>
+
+                <!-- Place Order Button -->
+                <button class="btn btn-primary btn-lg" style="width:100%; padding:1rem; font-size:1.15rem;"
+                        id="pay-btn" onclick="processCheckout()">
+                    Place Order & Pay
+                </button>
+
+            </div>
+
+            <!-- Right: Cart Summary -->
+            <div class="cart-panel">
+                <h2>Order Summary</h2>
+                <div id="checkout-cart-items"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Map Modal -->
+    <div id="map-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Select Delivery Location</h3>
+                <span class="close" onclick="closeMapModal()">&times;</span>
+            </div>
+            <div class="map-controls">
+                <input id="map-search-input" type="text" placeholder="Search for a place or area...">
+            </div>
+            <div id="map"></div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeMapModal()">Cancel</button>
+                <button class="btn btn-primary" id="confirm-location-btn" onclick="confirmLocation()" disabled>Confirm Location</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/cart.js"></script>
+    <script>
+
+        let selectedMethod = "CASH";
+        let selectedProvider = "PayPal";
+        let currentOrder = null;
+
+        // ── Map Variables ──
+        let map;
+        let marker;
+        let geocoder;
+        let autocomplete;
+        let tempSelectedAddress = "";
+
+        // ── Check login & cart ──
+        document.addEventListener("DOMContentLoaded", () => {
+            if (!Auth.requireLogin()) return;
+
+            const items = Cart.getAll();
+            if (items.length === 0) {
+                window.location.href = "index.html";
+                return;
+            }
+
+            renderOrderSummary();
+            renderCartSidebar();
+
+            // Pre-fill address
+            const user = Auth.getUser();
+            if (user && user.address) {
+                document.getElementById("delivery-address").value = user.address;
+            }
+        });
+
+        // ── Render order summary ──
+        function renderOrderSummary() {
+            const items = Cart.getAll();
+            const subtotal = Cart.getTotal();
+            const deliveryFee = Auth.isGold() ? 0 : 2.99;
+            const total = subtotal + deliveryFee;
+
+            document.getElementById("order-summary").innerHTML = `
+                <h3>Order from ${items[0]?.restaurantName || 'Restaurant'}</h3>
+                ${items.map(i => `
+                    <div class="summary-line">
+                        <span>${i.name} x${i.quantity}</span>
+                        <span>$${(i.price * i.quantity).toFixed(2)}</span>
+                    </div>
+                `).join('')}
+                <div class="summary-line" style="color:var(--gray);">
+                    <span>Delivery Fee</span>
+                    <span>$${deliveryFee.toFixed(2)}</span>
+                </div>
+                <div class="summary-total">
+                    <span>Total</span>
+                    <span>$${total.toFixed(2)}</span>
+                </div>
+            `;
+        }
+
+        // ── Render cart sidebar ──
+        function renderCartSidebar() {
+            const items = Cart.getAll();
+            const subtotal = Cart.getTotal();
+            const deliveryFee = Auth.isGold() ? 0 : 2.99;
+            const total = subtotal + deliveryFee;
+
+            let html = '';
+            items.forEach(i => {
+                html += `
+                    <div class="cart-item">
+                        <div class="cart-item-info">
+                            <div class="cart-item-name">${i.name}</div>
+                            <div class="cart-item-price">x${i.quantity} — $${(i.price * i.quantity).toFixed(2)}</div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                <div class="cart-summary">
+                    <div class="row"><span>Subtotal</span><span>$${subtotal.toFixed(2)}</span></div>
+                    <div class="row"><span>Delivery</span><span>$${deliveryFee.toFixed(2)}</span></div>
+                    <div class="row total"><span>Total</span><span>$${total.toFixed(2)}</span></div>
+                </div>
+            `;
+
+            document.getElementById("checkout-cart-items").innerHTML = html;
+        }
+
+        // ══════════════════════════════
+        //  Payment Method Selection
+        // ══════════════════════════════
+        function selectPaymentMethod(method) {
+            selectedMethod = method;
+
+            // Update selection UI
+            document.querySelectorAll(".payment-method-card").forEach(c => c.classList.remove("selected"));
+            event.currentTarget.classList.add("selected");
+
+            // Show/hide sections
+            document.getElementById("cash-section").classList.remove("active");
+            document.getElementById("card-section").classList.remove("active");
+            document.getElementById("online-section").classList.remove("active");
+
+            if (method === "CASH")   document.getElementById("cash-section").classList.add("active");
+            if (method === "CARD")   document.getElementById("card-section").classList.add("active");
+            if (method === "ONLINE") document.getElementById("online-section").classList.add("active");
+
+            // Update button text
+            const btn = document.getElementById("pay-btn");
+            if (method === "CASH") btn.textContent = "Place Order — Pay on Delivery";
+            if (method === "CARD") btn.textContent = `Pay $${(Cart.getTotal() + 2.99).toFixed(2)} with Card`;
+            if (method === "ONLINE") btn.textContent = `Pay $${(Cart.getTotal() + 2.99).toFixed(2)} Online`;
+        }
+
+        function selectProvider(el, provider) {
+            selectedProvider = provider;
+            document.querySelectorAll(".online-provider").forEach(p => p.classList.remove("selected"));
+            el.classList.add("selected");
+        }
+
+        // ══════════════════════════════
+        //  Card Input Formatting
+        // ══════════════════════════════
+        function formatCardNumber(input) {
+            let value = input.value.replace(/\D/g, '');
+            let formatted = value.match(/.{1,4}/g)?.join(' ') || value;
+            input.value = formatted;
+        }
+
+        function formatExpiry(input) {
+            let value = input.value.replace(/\D/g, '');
+            if (value.length >= 2) {
+                value = value.substring(0, 2) + '/' + value.substring(2);
+            }
+            input.value = value;
+        }
+
+        function updateCardPreview() {
+            const number = document.getElementById("card-number").value || '';
+            const name = document.getElementById("card-name").value || '';
+            const expiry = document.getElementById("card-expiry").value || '';
+
+            document.getElementById("card-number-display").textContent =
+                number || '•••• •••• •••• ••••';
+            document.getElementById("card-name-display").textContent =
+                name.toUpperCase() || 'YOUR NAME';
+            document.getElementById("card-expiry-display").textContent =
+                expiry || 'MM/YY';
+
+            // Detect card type
+            const clean = number.replace(/\s/g, '');
+            let type = 'VISA';
+            if (clean.startsWith('5')) type = 'MASTERCARD';
+            if (clean.startsWith('37') || clean.startsWith('34')) type = 'AMEX';
+            if (clean.startsWith('6')) type = 'DISCOVER';
+            document.getElementById("card-type-display").textContent = type;
+        }
+
+        // ══════════════════════════════
+        //  Process Checkout
+        // ══════════════════════════════
+        async function processCheckout() {
+            const user = Auth.getUser();
+            const items = Cart.getAll();
+            const address = document.getElementById("delivery-address").value.trim();
+
+            if (!address) {
+                showToast("Please enter a delivery address", "error");
+                document.getElementById("delivery-address").focus();
+                return;
+            }
+
+            // Validate card fields if CARD
+            if (selectedMethod === "CARD") {
+                const cardNumber = document.getElementById("card-number").value.replace(/\s/g, '');
+                const cardName = document.getElementById("card-name").value.trim();
+                const expiry = document.getElementById("card-expiry").value.trim();
+                const cvv = document.getElementById("card-cvv").value.trim();
+
+                if (!cardNumber || cardNumber.length < 13) {
+                    showToast("Please enter a valid card number", "error"); return;
+                }
+                if (!cardName) {
+                    showToast("Please enter the card holder name", "error"); return;
+                }
+                if (!expiry || expiry.length < 5) {
+                    showToast("Please enter a valid expiry date", "error"); return;
+                }
+                if (!cvv || cvv.length < 3) {
+                    showToast("Please enter a valid CVV", "error"); return;
+                }
+            }
+
+            // Show processing
+            document.getElementById("processing").classList.add("active");
+            document.getElementById("pay-btn").disabled = true;
+
+            try {
+                // ── Step 1: Place the order ──
+                const deliveryFee = 2.99;
+                const order = {
+                    userId: user.id,
+                    restaurantId: items[0].restaurantId,
+                    restaurantName: items[0].restaurantName,
+                    items: items.map(i => ({
+                        menuItemId: i.menuItemId,
+                        name: i.name,
+                        price: i.price,
+                        quantity: i.quantity
+                    })),
+                    totalPrice: Cart.getTotal() + deliveryFee,
+                    deliveryAddress: address,
+                    paymentMethod: selectedMethod,
+                    paymentStatus: "PENDING"
+                };
+
+                const placedOrder = await Api.placeOrder(order);
+                currentOrder = placedOrder;
+
+                // ── Step 2: Process payment ──
+                let paymentResult;
+
+                if (selectedMethod === "CASH") {
+                    paymentResult = await Api.payCash(placedOrder.id);
+                }
+                else if (selectedMethod === "CARD") {
+                    paymentResult = await Api.payCard(
+                        placedOrder.id,
+                        document.getElementById("card-number").value.replace(/\s/g, ''),
+                        document.getElementById("card-name").value.trim(),
+                        document.getElementById("card-expiry").value.trim(),
+                        document.getElementById("card-cvv").value.trim()
+                    );
+                }
+                else if (selectedMethod === "ONLINE") {
+                    paymentResult = await Api.payOnline(placedOrder.id, selectedProvider);
+                }
+
+                // Hide processing
+                document.getElementById("processing").classList.remove("active");
+
+                if (paymentResult.success) {
+                    Cart.clear();
+                    showToast(paymentResult.message);
+
+                    // Redirect to success
+                    setTimeout(() => {
+                        window.location.href = `payment-success.html?orderId=${placedOrder.id}`;
+                    }, 1000);
+                } else {
+                    showToast(paymentResult.message || "Payment failed", "error");
+                    document.getElementById("pay-btn").disabled = false;
+                }
+
+            } catch (err) {
+                document.getElementById("processing").classList.remove("active");
+                document.getElementById("pay-btn").disabled = false;
+                showToast("Something went wrong. Please try again.", "error");
+            }
+        }
+
+        // ── Toast ──
+        function showToast(message, type = "success") {
+            const container = document.getElementById("toast-container");
+            const toast = document.createElement("div");
+            toast.className = `toast toast-${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        // ══════════════════════════════
+        //  Leaflet Map Logic (Free Alternative)
+        // ══════════════════════════════
+        
+        function openMapModal() {
+            document.getElementById("map-modal").style.display = "block";
+            // Initialize map if it hasn't been initialized
+            if (!map) {
+                initMap();
+            } else {
+                // Leaflet needs a resize trigger if initialized while hidden
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+        }
+
+        function closeMapModal() {
+            document.getElementById("map-modal").style.display = "none";
+        }
+
+        function initMap() {
+            // Default center: Colombo, Sri Lanka
+            const defaultPos = [6.9271, 79.8612]; 
+
+            // Initialize Map
+            map = L.map('map').setView(defaultPos, 15);
+
+            // Add OpenStreetMap Tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Add Draggable Marker
+            marker = L.marker(defaultPos, {
+                draggable: true
+            }).addTo(map);
+
+            // Marker drag end listener
+            marker.on('dragend', function(event) {
+                const pos = marker.getLatLng();
+                updateAddressFromPos(pos.lat, pos.lng);
+            });
+
+            // Map click listener
+            map.on('click', function(event) {
+                marker.setLatLng(event.latlng);
+                updateAddressFromPos(event.latlng.lat, event.latlng.lng);
+            });
+
+            // Search implementation (Manual using Nominatim)
+            const searchInput = document.getElementById("map-search-input");
+            searchInput.addEventListener("keypress", function(e) {
+                if (e.key === "Enter") {
+                    searchLocation(this.value);
+                }
+            });
+
+            // Try to get user current location
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude;
+                        const lng = position.coords.longitude;
+                        map.setView([lat, lng], 17);
+                        marker.setLatLng([lat, lng]);
+                        updateAddressFromPos(lat, lng);
+                    }
+                );
+            }
+        }
+
+        async function searchLocation(query) {
+            if (!query) return;
+            try {
+                const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
+                const data = await response.json();
+                if (data && data.length > 0) {
+                    const lat = parseFloat(data[0].lat);
+                    const lon = parseFloat(data[0].lon);
+                    map.setView([lat, lon], 17);
+                    marker.setLatLng([lat, lon]);
+                    updateAddressFromPos(lat, lon);
+                }
+            } catch (err) {
+                console.error("Search failed:", err);
+            }
+        }
+
+        async function updateAddressFromPos(lat, lng) {
+            try {
+                const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+                const data = await response.json();
+                if (data && data.display_name) {
+                    tempSelectedAddress = data.display_name;
+                    document.getElementById("map-search-input").value = tempSelectedAddress;
+                    document.getElementById("confirm-location-btn").disabled = false;
+                }
+            } catch (err) {
+                console.error("Reverse geocoding failed:", err);
+            }
+        }
+
+        function confirmLocation() {
+            if (tempSelectedAddress) {
+                document.getElementById("delivery-address").value = tempSelectedAddress;
+                closeMapModal();
+                showToast("Location selected successfully!");
+            }
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById("map-modal");
+            if (event.target == modal) {
+                closeMapModal();
+            }
+        }
+    </script>
+</body>
+</html>

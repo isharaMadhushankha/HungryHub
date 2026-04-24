@@ -1,0 +1,14 @@
+package com.example.HungryHubServer;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class HungryHubServerApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(HungryHubServerApplication.class, args);
+		
+	}
+
+}

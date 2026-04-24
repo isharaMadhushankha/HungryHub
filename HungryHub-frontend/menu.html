@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Menu — HungryHub</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">Hungry<span>Hub</span></a>
+            <div style="display:flex; align-items:center; gap:1rem;">
+                <button id="group-order-btn" class="btn btn-outline btn-sm" onclick="startGroupOrder()" style="border-radius: 50px;">
+                    👥 Group Order
+                </button>
+                <nav id="user-nav"></nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- Group Order Banner -->
+    <div id="group-banner" style="display:none; background:var(--secondary); color:white; text-align:center; padding:0.6rem; font-size:0.9rem; font-weight:600;">
+        ✨ Group Order Active | ID: <span id="active-group-id"></span> | Share link to invite friends!
+    </div>
+
+    <div class="container">
+      <div class="menu-header" id="menu-header">
+        <div class="loading">
+          <div class="spinner"></div>
+          <p>Loading restaurant...</p>
+        </div>
+      </div>
+
+      <!-- Dietary Filters -->
+      <div class="cuisine-filters" style="margin-bottom: 2.5rem; justify-content: flex-start; overflow-x: auto; white-space: nowrap; padding-bottom: 5px;">
+        <span class="chip active" onclick="filterDiet(this, 'all')">All</span>
+        <span class="chip" onclick="filterDiet(this, 'vegan')">🌿 Vegan</span>
+        <span class="chip" onclick="filterDiet(this, 'halal')">🍖 Halal</span>
+        <span class="chip" onclick="filterDiet(this, 'gf')">🌾 Gluten-Free</span>
+        <span class="chip" onclick="filterDiet(this, 'spicy')">🔥 Spicy</span>
+      </div>
+
+      <div class="menu-layout">
+        <div id="menu-items">
+          <!-- Skeletons -->
+          <div class="menu-item skeleton-container">
+            <div class="skeleton skeleton-img" style="width: 110px; height: 110px;"></div>
+            <div class="menu-item-info">
+                <div class="skeleton skeleton-title"></div>
+                <div class="skeleton skeleton-text"></div>
+                <div class="skeleton skeleton-text" style="width: 30%"></div>
+            </div>
+          </div>
+          <div class="menu-item skeleton-container">
+            <div class="skeleton skeleton-img" style="width: 110px; height: 110px;"></div>
+            <div class="menu-item-info">
+                <div class="skeleton skeleton-title"></div>
+                <div class="skeleton skeleton-text"></div>
+                <div class="skeleton skeleton-text" style="width: 30%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cart-panel" id="cart-panel">
+          <div class="cart-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+            <h2 style="margin:0;">Your Cart <span class="cart-count-badge" id="cart-count">0</span></h2>
+            <button class="btn btn-outline btn-sm mobile-only" onclick="toggleCart()" style="display:none;">Close</button>
+          </div>
+          <div id="cart-items">
+            <div class="cart-empty">
+              <div class="cart-icon">🛒</div>
+              <p>Your cart is empty</p>
+            </div>
+          </div>
+
+          <!-- Smart Recommendations -->
+          <div id="recommendations-section" style="display:none; padding-top: 1.5rem; border-top: 2px dashed var(--light); margin-top: 1.5rem;">
+              <h4 style="margin-bottom: 1rem; color: var(--secondary);">Frequently Bought Together</h4>
+              <div id="recommendations-list" style="display:flex; flex-direction:column; gap:0.5rem;">
+                  <!-- JS Injected -->
+              </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Cart Toggle -->
+    <button class="cart-mobile-toggle" onclick="toggleCart()">
+        <span id="mobile-cart-total">$0.00</span>
+        <span class="cart-count-badge" id="mobile-cart-count">0</span>
+    </button>
+
+    <!-- Customization Modal -->
+    <div id="customize-modal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3 id="modifier-title">Customize Item</h3>
+                <span class="close" onclick="closeCustomizeModal()">&times;</span>
+            </div>
+            <div class="modal-body" id="modifier-options">
+                <!-- Options injected here -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeCustomizeModal()">Cancel</button>
+                <button class="btn btn-primary" id="add-to-cart-final">Add to Cart</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/cart.js"></script>
+    <script>
+      let currentRestaurant = null;
+      let allMenuItems = []; // New global to store items for modifiers
+
+      const params = new URLSearchParams(window.location.search);
+      const restaurantId = params.get("id");
+      const groupId = params.get("groupId");
+
+      if (!restaurantId) {
+        window.location.href = "index.html";
+      }
+
+      document.addEventListener("DOMContentLoaded", async () => {
+        // Init Group UI if exists
+        if (groupId) {
+            showGroupActive(groupId);
+        }
+        try {
+          // Load restaurant info
+          currentRestaurant = await Api.getRestaurant(restaurantId);
+          renderHeader(currentRestaurant);
+
+          // Load menu items
+          const menuItems = await Api.getMenu(restaurantId);
+          allMenuItems = menuItems; // Store globally
+          renderMenu(menuItems);
+
+          // Render cart
+          renderCart();
+        } catch (err) {
+          document.getElementById("menu-header").innerHTML =
+            '<p class="loading">Restaurant not found.</p>';
+        }
+      });
+
+      function renderHeader(r) {
+        document.title = `${r.name} — HungryHub`;
+        document.getElementById("menu-header").innerHTML = `
+                <img src="${r.imageUrl || "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400"}"
+                     alt="${r.name}"
+                     onerror="this.src='https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400'">
+                <div class="menu-header-info">
+                    <h1>${r.name}</h1>
+                    <p>${r.description || ""}</p>
+                    <div class="meta-row">
+                        <span class="meta-tag">★ ${r.rating || "0.0"}</span>
+                        <span class="meta-tag">${r.cuisine || "Various"}</span>
+                        <span class="meta-tag">🚚 $${(r.deliveryFee || 0).toFixed(2)}</span>
+                        <span class="meta-tag">⏱ ${r.estimatedDeliveryMinutes || 30} min</span>
+                        <span class="meta-tag badge ${r.isOpen ? "badge-open" : "badge-closed"}">
+                            ${r.isOpen ? "Open Now" : "Closed"}
+                        </span>
+                    </div>
+                </div>
+            `;
+      }
+
+      let currentDietFilter = 'all';
+
+      function filterDiet(el, diet) {
+          currentDietFilter = diet;
+          document.querySelectorAll('.cuisine-filters .chip').forEach(c => c.classList.remove('active'));
+          el.classList.add('active');
+          renderMenu(allMenuItems);
+      }
+
+      function renderMenu(items) {
+        const container = document.getElementById("menu-items");
+
+        if (!items || items.length === 0) {
+            container.innerHTML = '<p class="loading">No menu items available.</p>';
+            return;
+        }
+
+        // Apply Diet Filter
+        let filteredItems = items;
+        if (currentDietFilter !== 'all') {
+            filteredItems = items.filter(i => {
+                // Mock tags for demo
+                const tags = i.tags || (i.price > 12 ? ['vegan', 'gf'] : ['spicy', 'halal']);
+                return tags.includes(currentDietFilter);
+            });
+        }
+
+        // Group by category
+        const grouped = {};
+        filteredItems.forEach((item) => {
+          const cat = item.category || "Other";
+          if (!grouped[cat]) grouped[cat] = [];
+          grouped[cat].push(item);
+        });
+
+        let html = "";
+        // Define category order
+        const order = ["Appetizer", "Main", "Dessert", "Drink", "Other"];
+        const sortedKeys = Object.keys(grouped).sort((a, b) => {
+          return (
+            (order.indexOf(a) === -1 ? 99 : order.indexOf(a)) -
+            (order.indexOf(b) === -1 ? 99 : order.indexOf(b))
+          );
+        });
+
+        sortedKeys.forEach((category) => {
+          html += `<h3 class="menu-category-title">${category}s</h3>`;
+          grouped[category].forEach((item) => {
+            // Mock: Mark items > $5 as customizable for demo
+            if (item.price > 5) item.hasModifiers = true;
+            
+            // Mock Details for demo
+            const calories = Math.floor(Math.random() * 600) + 200;
+            const prepTime = Math.floor(Math.random() * 15) + 10;
+            const isChefChoice = item.price > 12;
+
+            html += `
+                        <div class="menu-item">
+                            <img src="${item.imageUrl || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300"}"
+                                 alt="${item.name}"
+                                 onerror="this.src='https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'">
+                            <div class="menu-item-info">
+                                <div style="display:flex; justify-content:space-between; align-items:start;">
+                                    <h4>${item.name} ${item.hasModifiers ? '<span class="item-badge-sm">Options</span>' : ''}</h4>
+                                    ${isChefChoice ? '<span class="chef-choice">👨‍🍳 Chef\'s Choice</span>' : ''}
+                                </div>
+                                <p class="desc">${item.description || ""}</p>
+                                <div class="item-meta-row">
+                                    <span class="item-meta-info">🔥 ${calories} kcal</span>
+                                    <span class="item-meta-info">⏱ ${prepTime} min</span>
+                                    <span class="item-meta-info">🥦 Fresh</span>
+                                </div>
+                                <div class="price-row">
+                                    <span class="price">$${item.price.toFixed(2)}</span>
+                                    <button class="btn btn-primary btn-sm"
+                                            onclick="addToCart('${item.id}', '${item.name.replace(/'/g, "\\'")}', ${item.price})">
+                                        ${item.hasModifiers ? 'Customize' : '+ Add'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+          });
+        });
+
+        container.innerHTML = html;
+      }
+
+      function addToCart(menuItemId, name, price) {
+        // Find the item details from our local list
+        const item = allMenuItems.find(i => i.id === menuItemId);
+        
+        // If the item has modifiers, show the modal
+        if (item && item.hasModifiers) {
+            showCustomizeModal(item);
+        } else {
+            // Standard add
+            processAddToCart(menuItemId, name, price, []);
+        }
+      }
+
+      function processAddToCart(menuItemId, name, price, modifiers = []) {
+        const added = Cart.add({
+          menuItemId: menuItemId,
+          name: name,
+          price: price,
+          restaurantId: restaurantId,
+          restaurantName: currentRestaurant ? currentRestaurant.name : "",
+          modifiers: modifiers
+        });
+
+        if (added) {
+          renderCart();
+          showToast(`${name} added to cart!`);
+          closeCustomizeModal();
+        }
+      }
+
+      function showCustomizeModal(item) {
+          const modal = document.getElementById("customize-modal");
+          const optionsContainer = document.getElementById("modifier-options");
+          document.getElementById("modifier-title").textContent = `Customize ${item.name}`;
+          
+          // Generate mock modifiers if none exist in the data for demo
+          const modifiers = item.modifiers || [
+              { name: "Extra Cheese", price: 1.50, type: "checkbox" },
+              { name: "No Onions", price: 0, type: "checkbox" },
+              { name: "Spicy", price: 0, type: "radio", group: "Spices" },
+              { name: "Regular", price: 0, type: "radio", group: "Spices", selected: true }
+          ];
+
+          optionsContainer.innerHTML = modifiers.map((mod, idx) => `
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; padding:0.5rem; background:var(--light); border-radius:8px;">
+                  <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; width:100%;">
+                      <input type="${mod.type}" name="${mod.group || 'mod-' + idx}" 
+                             data-name="${mod.name}" data-price="${mod.price}"
+                             ${mod.selected ? 'checked' : ''}>
+                      <span>${mod.name}</span>
+                  </label>
+                  <span style="font-weight:700; color:var(--primary); white-space:nowrap;">
+                      ${mod.price > 0 ? '+$' + mod.price.toFixed(2) : 'Free'}
+                  </span>
+              </div>
+          `).join('');
+
+          document.getElementById("add-to-cart-final").onclick = () => {
+              const selectedMods = [];
+              optionsContainer.querySelectorAll('input:checked').forEach(input => {
+                  selectedMods.push({
+                      name: input.getAttribute('data-name'),
+                      price: parseFloat(input.getAttribute('data-price'))
+                  });
+              });
+              
+              // Calculate new price based on modifiers
+              let finalPrice = item.price;
+              selectedMods.forEach(m => finalPrice += m.price);
+              
+              processAddToCart(item.id, item.name, finalPrice, selectedMods);
+          };
+
+          modal.style.display = "block";
+      }
+
+      function closeCustomizeModal() {
+          document.getElementById("customize-modal").style.display = "none";
+      }
+
+      function renderCart() {
+        const items = Cart.getAll();
+        const cartItems = document.getElementById("cart-items");
+        const cartCount = document.getElementById("cart-count");
+        if (cartCount) cartCount.textContent = Cart.getCount();
+
+        if (items.length === 0) {
+          cartItems.innerHTML = `
+                    <div class="cart-empty">
+                        <div class="cart-icon">🛒</div>
+                        <p>Your cart is empty</p>
+                    </div>
+                `;
+          updateRecommendations([]);
+          updateMobileToggle();
+          return;
+        }
+
+        let subtotal = Cart.getTotal();
+        const deliveryFee = Auth.isGold() ? 0 : (currentRestaurant ? currentRestaurant.deliveryFee : 2.99);
+        const total = subtotal + deliveryFee;
+
+        let html = "";
+
+        items.forEach((item) => {
+          const modText = item.modifiers && item.modifiers.length > 0 
+                ? `<div style="font-size:0.8rem; color:var(--primary); font-style:italic;">+ ${item.modifiers.map(m => m.name).join(', ')}</div>` 
+                : '';
+
+          html += `
+                    <div class="cart-item">
+                        <div class="cart-item-info">
+                            <div class="cart-item-name">${item.name}</div>
+                            ${modText}
+                            <div class="cart-item-price">$${(item.price * item.quantity).toFixed(2)}</div>
+                        </div>
+                        <div class="cart-item-controls">
+                            <button onclick="updateCartQty('${item.menuItemId}', -1)">−</button>
+                            <span class="qty">${item.quantity}</span>
+                            <button onclick="updateCartQty('${item.menuItemId}', 1)">+</button>
+                        </div>
+                    </div>
+                `;
+        });
+
+        html += `
+                <div class="cart-summary">
+                    <div class="row">
+                        <span>Subtotal</span>
+                        <span>$${subtotal.toFixed(2)}</span>
+                    </div>
+                    <div class="row">
+                        <span>Delivery Fee</span>
+                        <span>$${deliveryFee.toFixed(2)}</span>
+                    </div>
+                    
+                    <!-- Schedule for Later -->
+                    <div style="margin: 1rem 0; padding: 0.8rem; background: var(--primary-light); border-radius: var(--radius-sm);">
+                        <label style="font-size:0.85rem; font-weight:700; color:var(--primary); display:block; margin-bottom:0.4rem;">
+                            🕒 Schedule Delivery
+                        </label>
+                        <select id="schedule-time" class="delivery-input" style="margin:0; padding:0.4rem; font-size:0.9rem;">
+                            <option value="ASAP">Deliver ASAP (now)</option>
+                            <option value="today-18">Today, 6:00 PM</option>
+                            <option value="today-19">Today, 7:00 PM</option>
+                            <option value="today-20">Today, 8:00 PM</option>
+                            <option value="tomorrow-12">Tomorrow, 12:00 PM</option>
+                        </select>
+                    </div>
+
+                    <div class="row total">
+                        <span>Total</span>
+                        <span>$${total.toFixed(2)}</span>
+                    </div>
+                    <input type="text" class="delivery-input" id="delivery-address"
+                           placeholder="Enter delivery address..."
+                           value="${Auth.getUser() ? Auth.getUser().address || "" : ""}">
+                    <button class="btn btn-primary" onclick="placeOrder()">
+                        Place Order — $${total.toFixed(2)}
+                    </button>
+                </div>
+            `;
+        
+        cartItems.innerHTML = html;
+        updateRecommendations(items);
+      }
+
+      function updateRecommendations(cartItems) {
+          const recSection = document.getElementById("recommendations-section");
+          const recList = document.getElementById("recommendations-list");
+          
+          if (cartItems.length === 0) {
+              recSection.style.display = "none";
+              return;
+          }
+
+          // Smart Logic: Suggest drinks if they have food, or sides if they have mains
+          recSection.style.display = "block";
+          
+          // Filter out items already in cart
+          const suggestions = allMenuItems.filter(i => 
+              !cartItems.some(ci => ci.menuItemId === i.id) && 
+              (i.category === 'Drink' || i.category === 'Appetizer')
+          ).slice(0, 2);
+
+          recList.innerHTML = suggestions.map(i => `
+              <div style="display:flex; justify-content:space-between; align-items:center; background:var(--white); padding:0.8rem; border-radius:10px; box-shadow:var(--shadow-sm);">
+                  <div style="font-size:0.85rem;">
+                      <div style="font-weight:700;">${i.name}</div>
+                      <div style="color:var(--primary); font-weight:600;">$${i.price.toFixed(2)}</div>
+                  </div>
+                  <button class="btn btn-outline btn-sm" onclick="addToCart('${i.id}', '${i.name}', ${i.price})" style="padding:4px 10px;">+ Add</button>
+              </div>
+          `).join('');
+      }
+
+      function updateCartQty(menuItemId, delta) {
+        Cart.updateQty(menuItemId, delta);
+        renderCart();
+      }
+
+        async function placeOrder() {
+            const user = Auth.getUser();
+            if (!user) {
+                showToast("Please login to place an order", "error");
+                setTimeout(() => window.location.href = "login.html", 1500);
+                return;
+            }
+
+            const items = Cart.getAll();
+            if (items.length === 0) {
+                showToast("Your cart is empty!", "error");
+                return;
+            }
+
+            if (!currentRestaurant.isOpen) {
+                showToast("This restaurant is currently closed", "error");
+                return;
+            }
+
+            // Redirect to checkout page
+            window.location.href = "checkout.html";
+        }
+
+
+      function startGroupOrder() {
+          const newGroupId = Math.random().toString(36).substring(7).toUpperCase();
+          const link = window.location.origin + window.location.pathname + `?id=${restaurantId}&groupId=${newGroupId}`;
+          
+          copyToClipboard(link);
+          showToast(`Group Order Started! Link copied`);
+          
+          // Redirect to the new group link
+          window.location.href = link;
+      }
+
+      function showGroupActive(id) {
+          const banner = document.getElementById("group-banner");
+          const btn = document.getElementById("group-order-btn");
+          
+          if (banner) {
+              banner.style.display = "block";
+              document.getElementById("active-group-id").textContent = id;
+          }
+          if (btn) {
+              btn.innerHTML = "✅ Group Active";
+              btn.classList.replace("btn-outline", "btn-success");
+          }
+      }
+
+      function copyToClipboard(text) {
+          const el = document.createElement('textarea');
+          el.value = text;
+          document.body.appendChild(el);
+          el.select();
+          document.execCommand('copy');
+          document.body.removeChild(el);
+      }
+
+      function showToast(message, type = "success") {
+        const container = document.getElementById("toast-container");
+        const toast = document.createElement("div");
+        toast.className = `toast toast-${type}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+      }
+
+      function toggleCart() {
+          const panel = document.getElementById("cart-panel");
+          panel.classList.toggle("open");
+      }
+
+      // Update mobile toggle visibility
+      window.addEventListener('DOMContentLoaded', () => {
+          updateMobileToggle();
+      });
+
+      function updateMobileToggle() {
+          const count = Cart.getCount();
+          const total = Cart.getTotal() + (currentRestaurant ? currentRestaurant.deliveryFee : 0);
+          document.getElementById("mobile-cart-count").textContent = count;
+          document.getElementById("mobile-cart-total").textContent = `$${total.toFixed(2)}`;
+          
+          const toggle = document.querySelector(".cart-mobile-toggle");
+          if (count > 0 && window.innerWidth <= 992) {
+              toggle.style.display = "flex";
+          } else {
+              toggle.style.display = "none";
+          }
+      }
+      
+      // Override renderCart to update mobile UI
+      const originalRenderCart = renderCart;
+      renderCart = function() {
+          originalRenderCart();
+          updateMobileToggle();
+      }
+    </script>
+  </body>
+</html>

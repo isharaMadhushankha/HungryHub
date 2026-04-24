@@ -1,0 +1,7 @@
+spring.application.name=HungryHubServer
+server.port=8080
+
+spring.data.mongodb.uri=mongodb+srv://imsanka11_db_user:F2kARz5bZhlXfPbn@cluster2.jpljpoo.mongodb.net/food_delivery?retryWrites=true&w=majority&appName=Cluster2
+spring.data.mongodb.database=food_delivery
+
+logging.level.org.springframework.data.mongodb=DEBUG
